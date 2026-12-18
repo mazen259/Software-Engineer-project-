@@ -1,0 +1,26 @@
+{
+  "name": "site",
+  "version": "1.0.0",
+  "description": "��#\u0000 \u0000S\u0000o\u0000f\u0000t\u0000w\u0000a\u0000r\u0000e\u0000-\u0000E\u0000n\u0000g\u0000i\u0000n\u0000e\u0000e\u0000r\u0000-\u0000p\u0000r\u0000o\u0000j\u0000e\u0000c\u0000t\u0000-\u0000\r\u0000 \u0000",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "node build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mazen259/Software-Engineer-project-.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/mazen259/Software-Engineer-project-/issues"
+  },
+  "homepage": "https://github.com/mazen259/Software-Engineer-project-#readme",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
+    "esbuild": "^0.28.2"
+  }
+}
