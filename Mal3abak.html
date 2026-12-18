@@ -1187,7 +1187,7 @@
         <div class="step">
           <div class="n">03</div>
           <h3>Pay</h3>
-          <p>Pay by card online, or in cash at the field.</p>
+          <p>Pay in cash at the field.</p>
         </div>
         <div class="step">
           <div class="n">04</div>
@@ -1415,35 +1415,7 @@
       <div class="two-col">
         <div class="panel">
           <h3>Payment method</h3>
-          <div class="pay-methods">
-            <button class="pay-method sel" id="pmCard" type="button">💳 &nbsp;Card</button>
-            <button class="pay-method" id="pmCash" type="button">💵 &nbsp;Cash at the field</button>
-          </div>
-          <form class="form-grid" id="cardForm" novalidate>
-            <div>
-              <label class="flabel" for="ccName">Name on card</label>
-              <input class="input" id="ccName" type="text" placeholder="Name as printed on the card"
-                autocomplete="cc-name" />
-            </div>
-            <div>
-              <label class="flabel" for="ccNum">Card number</label>
-              <input class="input" id="ccNum" type="text" inputmode="numeric" placeholder="4242 4242 4242 4242"
-                autocomplete="cc-number" />
-            </div>
-            <div class="form-2">
-              <div>
-                <label class="flabel" for="ccExp">Expiry</label>
-                <input class="input" id="ccExp" type="text" placeholder="MM / YY" autocomplete="cc-exp" />
-              </div>
-              <div>
-                <label class="flabel" for="ccCvv">CVV</label>
-                <input class="input" id="ccCvv" type="password" inputmode="numeric" placeholder="•••"
-                  autocomplete="cc-csc" />
-              </div>
-            </div>
-            <div class="err" id="payErr">Please complete the card details (16-digit number, expiry and CVV).</div>
-          </form>
-          <p class="desc" id="cashNote" style="display:none;margin:0">Pay the full amount in cash at the field. Please
+          <p class="desc" id="cashNote" style="margin:0">Pay the full amount in cash at the field. Please
             arrive 15 minutes before your slot.</p>
         </div>
         <div class="panel">
@@ -1453,7 +1425,7 @@
           <div class="sum-row"><span>Time</span><b id="pTime">—</b></div>
           <div class="sum-row"><span>Player</span><b id="pName">—</b></div>
           <div class="sum-row sum-total"><span>Total to pay</span><b id="pTotal">—</b></div>
-          <button class="btn btn-green btn-block" id="payNow" style="margin-top:1rem">Pay &amp; confirm booking</button>
+          <button class="btn btn-green btn-block" id="payNow" style="margin-top:1rem">Confirm booking</button>
           <button class="btn btn-ghost btn-block" id="backToBooking" style="margin-top:0.5rem">Back to booking</button>
         </div>
       </div>
@@ -1491,7 +1463,7 @@
     <section class="page" id="page-bookings">
       <div class="crumbs"><button data-go="home">Home</button><span class="sep">›</span><span>My Bookings</span></div>
       <h2 class="page-title">My bookings</h2>
-      <p class="page-sub">Every booking you confirm in this session appears here. You can cancel a booking up to 6 hours
+      <p class="page-sub">Every booking you confirm with your account appears here. You can cancel a booking up to 6 hours
         before it starts.</p>
       <div id="bookingList"></div>
       <div class="empty" id="noBookings">
@@ -1523,6 +1495,7 @@
 
   <div class="toast" id="toast" role="status"></div>
 
+  <script src="client.js"></script>
   <script>
     "use strict";
 
@@ -1580,22 +1553,10 @@
       fieldId: null,           // selected field
       dayOffset: 0,            // 0 = today
       slot: null,              // selected hour (24h)
-      taken: {},               // "fieldId|dayOffset" -> [hours] booked this session
       draft: null,             // booking being paid for
       lastBooking: null,       // most recent confirmed booking
       bookings: [],            // confirmed bookings this session
-      payMethod: "card",
-      refCounter: 1042
     };
-    // A few pre-booked slots so every field looks realistically busy.
-    var SEED_TAKEN = { "1|0": [18, 19], "1|1": [20], "2|0": [19, 21], "3|0": [17, 18, 22], "4|0": [16], "5|0": [10, 18], "6|0": [17, 19], "7|0": [18, 20], "2|2": [18], "5|1": [19, 20] };
-
-    function takenFor(fieldId, dayOffset) {
-      var key = fieldId + "|" + dayOffset;
-      var base = (SEED_TAKEN[key] || []).slice();
-      var extra = state.taken[key] || [];
-      return base.concat(extra);
-    }
     function fieldById(id) {
       for (var i = 0; i < FIELDS.length; i++) if (FIELDS[i].id === id) return FIELDS[i];
       return null;
@@ -1606,7 +1567,7 @@
       return hr + ":00 " + suffix;
     }
     function dayDate(offset) {
-      var d = new Date(); d.setDate(d.getDate() + offset);
+      var now = cairoNow(); var d = new Date(+now.year,+now.month-1,+now.day+offset,12);
       return d;
     }
     function fmtDay(offset) {
@@ -1635,6 +1596,9 @@
         toast("No confirmed booking yet — here are your bookings.");
         page = "bookings";
       }
+      if (['booking','payment','bookings'].includes(page) && !state.user) {
+        toast('Sign in to manage your bookings.'); page='login';
+      }
       current = page;
       for (var i = 0; i < PAGES.length; i++) {
         document.getElementById("page-" + PAGES[i]).classList.toggle("on", PAGES[i] === page);
@@ -1646,7 +1610,7 @@
       if (page === "booking") renderBooking();
       if (page === "payment") renderPayment();
       if (page === "confirmation") renderConfirmation();
-      if (page === "bookings") renderBookings();
+      if (page === "bookings") loadBookings();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -1757,11 +1721,11 @@
       row.innerHTML = html;
     }
     function renderSlots() {
-      var taken = takenFor(state.fieldId, state.dayOffset);
+      var taken = state.takenHours;
       var html = "";
       for (var i = 0; i < HOURS.length; i++) {
         var h = HOURS[i];
-        var isTaken = taken.indexOf(h) !== -1;
+        var isTaken = taken.includes(h) || (state.dayOffset === 0 && h <= Number(cairoNow().hour));
         html += '<button type="button" class="slot-btn' + (isTaken ? " taken" : "") + (state.slot === h ? " sel" : "") + '"' +
           (isTaken ? " disabled" : "") + ' data-slot="' + h + '">' + fmtHour(h) + '</button>';
       }
@@ -1780,7 +1744,7 @@
       document.getElementById("bFieldLine").textContent = "Booking " + f.name + " · " + f.area + " · " + money(f.price) + " per hour. Greyed-out hours are already booked.";
       document.getElementById("crumbBackDetails").textContent = f.name;
       if (state.user && !document.getElementById("bName").value) document.getElementById("bName").value = state.user.name;
-      renderDays(); renderSlots(); renderSummary();
+      renderDays(); refreshSlots();
       document.getElementById("bookErr").classList.remove("on");
     }
     document.getElementById("dayRow").addEventListener("click", function (e) {
@@ -1788,7 +1752,7 @@
       if (!b) return;
       state.dayOffset = parseInt(b.getAttribute("data-day"), 10);
       state.slot = null;
-      renderDays(); renderSlots(); renderSummary();
+      renderDays(); refreshSlots();
     });
     document.getElementById("slotGrid").addEventListener("click", function (e) {
       var b = e.target.closest("[data-slot]");
@@ -1806,7 +1770,7 @@
       var f = fieldById(state.fieldId);
       state.draft = {
         fieldId: f.id, fieldName: f.name, area: f.area, img: f.img,
-        dayOffset: state.dayOffset, dateLabel: fmtDay(state.dayOffset),
+        playDate: dateKey(state.dayOffset), dateLabel: fmtDay(state.dayOffset),
         slot: state.slot, timeLabel: fmtHour(state.slot) + " – " + fmtHour(state.slot + 1),
         name: name, phone: phone, notes: document.getElementById("bNotes").value.trim(),
         total: f.price
@@ -1815,25 +1779,6 @@
     });
 
     /* ---------------- Payment ---------------- */
-    function setPayMethod(m) {
-      state.payMethod = m;
-      document.getElementById("pmCard").classList.toggle("sel", m === "card");
-      document.getElementById("pmCash").classList.toggle("sel", m === "cash");
-      document.getElementById("cardForm").style.display = m === "card" ? "grid" : "none";
-      document.getElementById("cashNote").style.display = m === "cash" ? "block" : "none";
-      document.getElementById("payNow").textContent = m === "card" ? "Pay & confirm booking" : "Confirm booking";
-      document.getElementById("payErr").classList.remove("on");
-    }
-    document.getElementById("pmCard").addEventListener("click", function () { setPayMethod("card"); });
-    document.getElementById("pmCash").addEventListener("click", function () { setPayMethod("cash"); });
-    document.getElementById("ccNum").addEventListener("input", function (e) {
-      var v = e.target.value.replace(/\D/g, "").slice(0, 16);
-      e.target.value = v.replace(/(.{4})/g, "$1 ").trim();
-    });
-    document.getElementById("ccExp").addEventListener("input", function (e) {
-      var v = e.target.value.replace(/\D/g, "").slice(0, 4);
-      e.target.value = v.length > 2 ? v.slice(0, 2) + " / " + v.slice(2) : v;
-    });
     function renderPayment() {
       var d = state.draft;
       if (!d) return;
@@ -1842,41 +1787,10 @@
       document.getElementById("pTime").textContent = d.timeLabel;
       document.getElementById("pName").textContent = d.name;
       document.getElementById("pTotal").textContent = money(d.total);
-      setPayMethod(state.payMethod);
+
     }
     document.getElementById("crumbBackBooking").addEventListener("click", function () { go("booking"); });
     document.getElementById("backToBooking").addEventListener("click", function () { go("booking"); });
-    document.getElementById("payNow").addEventListener("click", function () {
-      var d = state.draft;
-      if (!d) return;
-      if (state.payMethod === "card") {
-        var num = document.getElementById("ccNum").value.replace(/\D/g, "");
-        var exp = document.getElementById("ccExp").value.replace(/\D/g, "");
-        var cvv = document.getElementById("ccCvv").value.replace(/\D/g, "");
-        var cname = document.getElementById("ccName").value.trim();
-        var err = document.getElementById("payErr");
-        if (!cname || num.length !== 16 || exp.length !== 4 || cvv.length < 3) { err.classList.add("on"); return; }
-        err.classList.remove("on");
-      }
-      state.refCounter += 1;
-      var booking = {
-        ref: "BMF-" + state.refCounter,
-        fieldId: d.fieldId, fieldName: d.fieldName, area: d.area, img: d.img,
-        dayOffset: d.dayOffset, dateLabel: d.dateLabel, slot: d.slot, timeLabel: d.timeLabel,
-        name: d.name, phone: d.phone, total: d.total,
-        payLabel: state.payMethod === "card" ? "Paid by card" : "Cash at the field",
-        status: "confirmed"
-      };
-      state.bookings.unshift(booking);
-      state.lastBooking = booking;
-      var key = d.fieldId + "|" + d.dayOffset;
-      if (!state.taken[key]) state.taken[key] = [];
-      state.taken[key].push(d.slot);
-      state.draft = null;
-      state.slot = null;
-      go("confirmation");
-    });
-
     /* ---------------- Confirmation ---------------- */
     function renderConfirmation() {
       var b = state.lastBooking;
@@ -1906,64 +1820,15 @@
           '</div>';
       }).join("");
     }
-    document.getElementById("bookingList").addEventListener("click", function (e) {
-      var b = e.target.closest("[data-cancel]");
-      if (!b) return;
-      var bk = state.bookings[parseInt(b.getAttribute("data-cancel"), 10)];
-      if (!bk) return;
-      bk.status = "cancelled";
-      var key = bk.fieldId + "|" + bk.dayOffset;
-      if (state.taken[key]) {
-        var ix = state.taken[key].indexOf(bk.slot);
-        if (ix !== -1) state.taken[key].splice(ix, 1);
-      }
-      renderBookings();
-      toast("Booking " + bk.ref + " cancelled. The slot is free again.");
-    });
-
-    /* ---------------- Auth (front-end only) ---------------- */
     function setUser(name, role) {
       state.user = { name: name, role: role };
       document.getElementById("whoLabel").textContent = "Hi, " + name.split(" ")[0] + " (" + role + ")";
       document.getElementById("authButtons").style.display = "none";
       document.getElementById("logoutBtn").style.display = "";
     }
-    document.getElementById("logoutBtn").addEventListener("click", function () {
-      state.user = null;
-      document.getElementById("whoLabel").textContent = "";
-      document.getElementById("authButtons").style.display = "";
-      document.getElementById("logoutBtn").style.display = "none";
-      toast("Logged out. See you at the next match.");
-      go("home");
-    });
-    document.getElementById("loginForm").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var email = document.getElementById("loginEmail").value.trim();
-      var pass = document.getElementById("loginPass").value;
-      var err = document.getElementById("loginErr");
-      if (!email || !pass) { err.classList.add("on"); return; }
-      err.classList.remove("on");
-      var name = email.split("@")[0].replace(/[._-]+/g, " ").trim();
-      name = name.charAt(0).toUpperCase() + name.slice(1);
-      setUser(name || "Player", "Player");
-      toast("Welcome back, " + name + ".");
-      go("search");
-    });
-    document.getElementById("registerForm").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var name = document.getElementById("regName").value.trim();
-      var email = document.getElementById("regEmail").value.trim();
-      var phone = document.getElementById("regPhone").value.trim();
-      var pass = document.getElementById("regPass").value;
-      var role = document.getElementById("regRole").value;
-      var err = document.getElementById("regErr");
-      if (!name || !email || !phone || pass.length < 6) { err.classList.add("on"); return; }
-      err.classList.remove("on");
-      setUser(name, role);
-      toast("Account created — welcome to Mal3abak, " + name.split(" ")[0] + ".");
-      go("search");
-    });
-
+  </script>
+  <script src="booking-service.js"></script>
+  <script>
     /* ---------------- Init ---------------- */
     renderFeatured();
     runSearch();

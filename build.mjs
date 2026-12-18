@@ -1,0 +1,10 @@
+import { build } from 'esbuild';
+import { mkdir, copyFile } from 'node:fs/promises';
+const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key } = process.env;
+if (!url || !key) throw Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY before building.');
+if (new URL(url).protocol !== 'https:' || !(key.startsWith('sb_publishable_') || JSON.parse(Buffer.from(key.split('.')[1] || '', 'base64url')).role === 'anon')) throw Error('Use the HTTPS project URL and a public Supabase key.');
+await mkdir('dist', { recursive: true });
+await build({entryPoints:['client.js'], bundle:true, minify:true, outfile:'dist/client.js', define:{PROJECT_URL:JSON.stringify(url), PUBLIC_KEY:JSON.stringify(key)}});
+await copyFile('Mal3abak.html','dist/index.html');
+await copyFile('Mal3abak.html','dist/Mal3abak.html');
+await copyFile('booking-service.js','dist/booking-service.js');
